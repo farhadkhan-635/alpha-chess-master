@@ -8,3 +8,11 @@ venv/
 *.log
 .DS_Store
 Thumbs.db
+
+# Neural model generated datasets
+neural_model/data/raw/
+neural_model/data/processed/
+neural_model/data/processed_v2/
+neural_model/data/processed_v3/*
+!neural_model/data/processed_v3/
+!neural_model/data/processed_v3/meta.json

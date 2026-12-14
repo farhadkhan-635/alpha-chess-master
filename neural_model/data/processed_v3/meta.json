@@ -1,0 +1,41 @@
+{
+  "built": "2026-12-14 12:27",
+  "minutes": 7.2,
+  "dataset": "neuralcrystal/chess-positions, config teacher",
+  "train_rows_expected": 700308,
+  "train_rows_read": 700308,
+  "test_rows_read": 20992,
+  "split_rule": "same as v2: contiguous row blocks 70/15/15, gap dropped between blocks",
+  "storage": "boards and moves float16 (max error checked <= 0.01); candidate_scores raw float32; files are shards <name>_000.npz ...",
+  "max_fp16_error": 0.00023436546325683594,
+  "skipped_train_stream": {
+    "gap_rows": 1000,
+    "unusable_rows": 0
+  },
+  "skipped_test_stream": {
+    "gap_rows": 0,
+    "unusable_rows": 0
+  },
+  "counts": {
+    "train": {
+      "positions": 490215,
+      "candidates": 14061531,
+      "shards": 25
+    },
+    "validation": {
+      "positions": 104546,
+      "candidates": 2996693,
+      "shards": 6
+    },
+    "holdout": {
+      "positions": 104547,
+      "candidates": 2691633,
+      "shards": 6
+    },
+    "official_test": {
+      "positions": 20992,
+      "candidates": 608936,
+      "shards": 2
+    }
+  }
+}

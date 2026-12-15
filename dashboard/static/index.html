@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alpha Chess Master</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">♞</span><div><h1>Alpha Chess Master</h1><p>classical engine workstation</p></div></div>
+  <div class="toolbar" id="toolbar">
+    <label>Depth <input id="s-depth" type="number" min="1" max="12" value="4"></label>
+    <label>Time limit (s) <input id="s-time" type="number" min="0" step="0.5" value="0" title="0 = no limit"></label>
+    <label>Node limit <input id="s-nodes" type="number" min="0" step="1000" value="0" title="0 = no limit"></label>
+    <label class="chk" title="Search every root move with a full window so all candidate scores are exact (slower)"><input id="s-exact" type="checkbox"> Exact root scores</label>
+    <label class="chk" title="Experimental: reuse stored transposition-table scores (exact-depth, non-PV only)"><input id="s-ttreuse" type="checkbox"> TT score reuse (experimental)</label>
+    <button id="btn-analyze" class="primary">Analyse</button>
+    <button id="btn-stop" class="danger" disabled>Stop</button>
+    <span id="run-chip" class="chip idle">idle</span>
+  </div>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-tab="play" class="on">Play</button>
+  <button data-tab="analysis">Analysis</button>
+  <button data-tab="eval">Evaluation Lab</button>
+  <button data-tab="tree">Search Tree</button>
+  <button data-tab="graphs">Graphs</button>
+  <button data-tab="position">Position</button>
+</nav>
+<div id="toasts"></div>
+
+<main>
+<!-- PLAY -->
+<section id="tab-play" class="panel on">
+  <div class="play-grid">
+    <div class="board-col">
+      <div class="board-wrap">
+        <div id="evalbar" class="evalbar" title="Static evaluation (White's perspective)"><div id="evalbar-fill"></div></div>
+        <div id="board" class="board"></div>
+      </div>
+      <div class="board-foot">
+        <span id="turn-chip" class="chip">White to move</span>
+        <span id="status-text" class="status-text"></span>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="card">
+        <h3>Game</h3>
+        <div class="row">
+          <label>I play <select id="p-color"><option value="white">White</option><option value="black">Black</option></select></label>
+          <button id="btn-new">New game</button>
+        </div>
+        <div class="row">
+          <button id="btn-undo">Undo</button><button id="btn-redo">Redo</button><button id="btn-flip">Flip board</button>
+        </div>
+        <label class="chk"><input id="p-auto" type="checkbox" checked> Engine replies automatically</label>
+        <label class="chk"><input id="p-hint" type="checkbox" checked> Show engine suggestion on the board</label>
+        <div class="row">
+          <button id="btn-suggest">Suggest move</button>
+          <button id="btn-engine-move" class="primary">Engine plays</button>
+        </div>
+        <div id="claim-box"></div>
+      </div>
+      <div class="card">
+        <h3>Engine reading</h3>
+        <div id="play-reading" class="reading muted">No analysis yet.</div>
+      </div>
+     <div class="card">
+        <h3>Neural model ranking</h3>
+        <div id="neural-reading" class="reading muted">
+          Click "Suggest move" to rank legal moves.
+        </div>
+      </div>
+      <div class="card grow">
+        <h3>Moves</h3>
+        <div id="movelist" class="movelist"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ANALYSIS -->
+<section id="tab-analysis" class="panel">
+  <div id="analysis-body"><p class="muted">Run “Analyse” to see the engine’s search results here.</p></div>
+</section>
+
+<!-- EVAL LAB -->
+<section id="tab-eval" class="panel">
+  <div class="eval-top">
+    <div id="eval-board" class="board mini"></div>
+    <div id="eval-summary" class="card"></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Net contribution per term <small>centipawns after tapering, White’s perspective</small></h3><div id="ch-eval-net"></div></div>
+    <div class="card"><h3>Game phase</h3><div id="ch-phase"></div><h3 style="margin-top:18px">Middlegame vs endgame net values <small>before tapering</small></h3><div id="ch-eval-mgeg"></div></div>
+  </div>
+  <div class="card"><h3>White vs Black by term <small>tapered, each side’s own contribution</small></h3><div id="ch-eval-wb"></div></div>
+  <div class="card"><h3>All terms</h3><div id="eval-table"></div></div>
+</section>
+
+<!-- TREE -->
+<section id="tab-tree" class="panel">
+  <div class="card tree-controls">
+    <div class="row wrap">
+      <label>Trace depth (plies) <input id="t-ply" type="number" min="0" max="12" value="3"></label>
+      <label>Max recorded nodes <input id="t-events" type="number" min="10" max="100000" step="500" value="3000"></label>
+      <label class="chk"><input id="t-qs" type="checkbox" checked> Record quiescence nodes</label>
+      <button id="btn-trace" class="primary">Run traced search</button>
+      <label>Show <select id="t-which"><option value="completed">last completed iteration</option><option value="aborted">interrupted iteration</option></select></label>
+      <label>Expand to ply <input id="t-expand-ply" type="number" min="1" max="12" value="2"></label>
+      <button id="btn-expand">Expand</button><button id="btn-collapse">Collapse all</button>
+      <label>Max rows <input id="t-rows" type="number" min="50" max="5000" step="50" value="400"></label>
+    </div>
+    <div id="tree-banner" class="banner"></div>
+    <div class="legend" id="tree-legend"></div>
+  </div>
+  <div class="tree-grid">
+    <div class="card tree-pane"><div id="tree-rows" class="tree-rows"></div></div>
+    <div class="card tree-detail" id="tree-detail"><p class="muted">Select a node to inspect it.</p></div>
+  </div>
+</section>
+
+<!-- GRAPHS -->
+<section id="tab-graphs" class="panel">
+  <div id="graphs-note" class="banner"></div>
+  <div class="grid2">
+    <div class="card"><h3>Score by iterative-deepening depth</h3><div id="g-score"></div></div>
+    <div class="card"><h3>Root candidate moves</h3><div id="g-root"></div></div>
+    <div class="card"><h3>Evaluation contribution by feature</h3><div id="g-feat"></div></div>
+    <div class="card"><h3>Nodes per completed depth</h3><div id="g-nodes"></div></div>
+    <div class="card"><h3>Search activity per depth</h3><div id="g-prune"></div></div>
+    <div class="card"><h3>Speed</h3><div id="g-speed"></div></div>
+  </div>
+</section>
+
+<!-- POSITION -->
+<section id="tab-position" class="panel">
+  <div class="grid2">
+    <div class="card">
+      <h3>FEN</h3>
+      <textarea id="fen-box" rows="2" spellcheck="false"></textarea>
+      <div class="row"><button id="btn-load-fen" class="primary">Load FEN</button><button id="btn-copy-fen">Copy</button></div>
+      <h3 style="margin-top:18px">PGN</h3>
+      <textarea id="pgn-box" rows="10" spellcheck="false" placeholder="Paste a PGN here, or press Export"></textarea>
+      <div class="row"><button id="btn-load-pgn" class="primary">Import PGN</button><button id="btn-export-pgn">Export current game</button></div>
+    </div>
+    <div class="card"><h3>Position details</h3><div id="pos-details"></div></div>
+  </div>
+</section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

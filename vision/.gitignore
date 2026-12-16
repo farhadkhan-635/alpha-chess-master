@@ -1,0 +1,8 @@
+# Ignore perception datasets and isolated MediaPipe virtual environment
+alpha_mini_dataset/
+alpha_mini_dataset_session_split/
+../alpha_mini_dataset/
+../alpha_mini_dataset_session_split/
+.hand_venv/
+../.hand_venv/
+*.log

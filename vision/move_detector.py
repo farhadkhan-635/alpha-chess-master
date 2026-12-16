@@ -14,8 +14,13 @@ import numpy as np
 import chess
 import torch
 from torchvision import transforms, models
-from board_warp import BoardWarper
-from robot_hardware import AlphaMiniCamera, AlphaMiniVoice
+VISION_DIR = Path(__file__).resolve().parent
+REPO_ROOT = VISION_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from vision.board_warp import BoardWarper
+from robot.robot_hardware import AlphaMiniCamera, AlphaMiniVoice
 
 try:
     sys.stdout.reconfigure(line_buffering=True)
@@ -70,7 +75,7 @@ ORIENTATIONS = {
     "right_mirror": lambda r, f: (7 - f, r),
 }
 ORIENT_KEYS = list(ORIENTATIONS.keys())
-ORIENT_CONFIG_PATH = "models/board_orientation.json"
+ORIENT_CONFIG_PATH = str(VISION_DIR / "models" / "board_orientation.json")
 
 
 # --- UI Styling Helpers (Dark Slate / Cyan / Gold Aesthetic) ---
@@ -137,11 +142,18 @@ class HandDetectorBridge:
     """Persistent isolated MediaPipe process with serialized pipe access."""
 
     def __init__(self):
-        root = Path(__file__).resolve().parent
-        python = root / ".hand_venv" / "bin" / "python"
+        root = VISION_DIR
+        candidates = [
+            Path(os.environ["HAND_VENV_PYTHON"]) if os.environ.get("HAND_VENV_PYTHON") else None,
+            REPO_ROOT / ".hand_venv" / "bin" / "python",
+            VISION_DIR / ".hand_venv" / "bin" / "python",
+            REPO_ROOT / ".venv" / "bin" / "python",
+            Path(sys.executable),
+        ]
+        python = next((p for p in candidates if p is not None and p.is_file()), None)
         worker = root / "hand_detector_worker.py"
-        if not python.is_file():
-            raise FileNotFoundError(f"Missing hand Python: {python}")
+        if python is None:
+            raise FileNotFoundError(f"Missing hand Python in {REPO_ROOT / '.hand_venv'}")
         if not worker.is_file():
             raise FileNotFoundError(f"Missing worker: {worker}")
         self.process = subprocess.Popen(
@@ -200,8 +212,8 @@ class HybridLiveDetector:
         self.warper = BoardWarper()
 
         # Load class mapping from the new training metadata.
-        meta_path = "models/chess_cnn_alpha_mini_meta.json"
-        alpha_checkpoint = "models/chess_cnn_alpha_mini_best.pth"
+        meta_path = str(VISION_DIR / "models" / "chess_cnn_alpha_mini_meta.json")
+        alpha_checkpoint = str(VISION_DIR / "models" / "chess_cnn_alpha_mini_best.pth")
 
         if not os.path.isfile(meta_path):
             raise FileNotFoundError(f"Missing model metadata: {meta_path}")
@@ -295,7 +307,7 @@ class HybridLiveDetector:
         self.candidate_streak = 0
         self.settle_frames = 0
         if save:
-            os.makedirs("models", exist_ok=True)
+            os.makedirs(VISION_DIR / "models", exist_ok=True)
             with open(ORIENT_CONFIG_PATH, "w") as f:
                 json.dump({"orientation": orient_name}, f)
 

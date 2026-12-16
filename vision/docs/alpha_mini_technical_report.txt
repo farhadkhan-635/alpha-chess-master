@@ -1,0 +1,1275 @@
+ALPHA MINI CHESS ROBOT
+Complete Technical Development Report
+Project: AI-Powered Chessboard Perception and Robotic Chess Assistant
+Hardware Platform: UBTECH Alpha Mini
+Primary Development Language: Python
+Main Development Environment: Linux
+Main Project Directory: ~/Downloads/perception_robot
+1. Introduction
+1.1 Project background
+The objective of this project is to develop a robotic chess assistant capable of understanding a real physical chessboard.
+
+Traditional chess engines operate using digital chess positions. They understand that a white knight is on f3 or a black pawn is on e5, but they cannot independently understand what is happening on a physical chessboard unless another system provides that information.
+
+This project addresses that problem by developing a perception system for the Alpha Mini robot.
+
+The system uses a camera to observe a physical chessboard, computer vision to locate and correct the board, a neural network to recognize chess pieces, and chess logic to interpret the movements of those pieces.
+
+After identifying a human move, the system updates the chess position and generates a FEN representation. That information can then be transferred to a separate chess engine, which calculates the robot's next move.
+
+The overall objective is to connect physical-world chess interaction with digital chess intelligence.
+1.2 Main project responsibilities
+The project is divided into several technical responsibilities:
+Component	Responsibility
+Alpha Mini hardware	Provides the physical robot platform, camera and audio interface
+Camera acquisition	Receives live camera frames
+Computer vision	Locates and transforms the chessboard
+Neural network	Recognizes chess pieces
+Board-state reconstruction	Converts piece predictions into a chess position
+Move detection	Identifies human moves and captures
+Chess-rule validation	Checks whether a detected move is legal
+FEN generation	Converts the current game state into a standard position format
+Engine communication	Transfers the position to a separate chess engine
+Robot interaction	Provides voice feedback and supports the robot's response
+My main contribution is the robot-side perception and chess-state pipeline, including its connection to the hardware.
+
+The chess engine has a separate responsibility: calculating the best response after receiving the confirmed position.
+2. System Architecture
+The project is designed as a sequence of connected components.
+Overall system architecture
+1. Alpha Mini Robot
+
+Camera, robot hardware and audio interface
+
+2. Camera Acquisition
+
+ADB, RTSP, OpenCV and FFmpeg
+
+3. Board Localization
+
+ArUco markers, perspective correction and board warping
+
+4. Chess-Piece Recognition
+
+CNN, PyTorch, torchvision and trained model checkpoints
+
+5. Move Detection and Chess Validation
+
+Board comparison, hand-safety logic and python-chess
+
+6. FEN Generation
+
+Confirmed chess position and move information
+
+7. Separate Chess Engine
+
+Receives FEN and calculates the next move
+
+8. Robot Response
+
+Validate engine move, provide feedback and execute through the robot action system
+
+
+The architecture separates perception from decision-making. This is important because the vision system should report what happened on the physical board, while the engine should decide what move to play next.
+3. Initial Alpha Mini Robot Access
+3.1 Understanding the hardware
+The first major stage was working with the Alpha Mini robot and understanding how the software could communicate with its hardware.
+
+The robot was not simply being used as a visual demonstration device. It needed to act as the physical interface for the chess assistant.
+
+The project required access to two important capabilities:
+- The camera system, to observe the physical chessboard.
+- The robot's communication and audio interfaces, to support interaction and feedback.
+The main hardware integration file became:
+robot_hardware.py
+
+
+This file acts as the hardware interface between the Python application and the Alpha Mini.
+3.2 ADB communication
+Android Debug Bridge (ADB) was used for device communication.
+
+ADB is a command-line tool that allows a computer to communicate with a supported Android-based device.
+
+In this project, it was used for hardware communication and transferring audio files to the robot.
+
+A device serial was recorded in the project logs:
+010058YUD18120510476
+
+
+The development process involved establishing communication with the robot and using the available SDK functionality.
+
+A key point is that the exact original first-access commands are not fully preserved in the available development record. Therefore, the report documents the confirmed ADB and SDK work without inventing an exact initial setup sequence.
+3.3 Alpha Mini SDK
+The project used the Alpha Mini SDK to communicate with the robot's hardware and audio functionality.
+
+An important discovery during environment troubleshooting was that the installed Python distribution and the import module used different names.
+
+The installed package was:
+alphamini
+
+
+The Python module was imported using:
+import mini
+
+
+This distinction matters when configuring dependencies and writing the hardware interface.
+3.4 Hardware connection evidence
+During a recorded live run, the terminal displayed:
+[USB ADB SDK] Speaker & Voice SDK connected
+(010058YUD18120510476)!
+
+
+This demonstrated that the application had successfully connected to the robot's speaker and voice SDK during that session.
+
+Problem addressed: The perception software needed a reliable interface with the physical robot.
+
+Tools used: ADB, Alpha Mini SDK and Python.
+
+Outcome: Robot communication and voice SDK connection were demonstrated in a previous live session.
+4. Camera Integration and Live Video Acquisition
+4.1 Why camera access was important
+The camera is the primary source of information for the chessboard perception system.
+
+Without camera access, the software cannot observe the physical board, identify pieces or detect human moves.
+
+The camera integration therefore became one of the first major technical requirements.
+4.2 RTSP streaming
+The project used RTSP (Real Time Streaming Protocol) to receive the robot's camera stream.
+
+The recorded endpoint was:
+10.233.20.35:1935
+
+
+The stream URL used during diagnostics was:
+rtsp://admin:admin@10.233.20.35:1935
+
+
+The software received the video stream and processed its frames using OpenCV.
+4.3 OpenCV
+OpenCV was used for image acquisition and image processing.
+
+Its responsibilities included:
+- Receiving camera frames.
+- Processing the incoming images.
+- Rotating the frames.
+- Preparing images for board detection.
+- Supporting the visual pipeline used by the perception system.
+The project uses Python's OpenCV interface through:
+import cv2
+
+
+4.4 Frame rotation
+One important implementation detail was the 180-degree rotation of the camera frame.
+
+The hardware camera pipeline contains:
+frame = cv2.rotate(frame, cv2.ROTATE_180)
+
+
+This adjustment was necessary to maintain the expected board orientation in the perception pipeline.
+
+If the camera image and chessboard coordinate system do not agree, a piece can be visually recognized correctly but assigned to the wrong square.
+
+For example, the system might recognize a white pawn correctly but incorrectly assign it to a square on the opposite side of the board.
+
+Therefore, image orientation must remain consistent throughout the pipeline.
+4.5 FFmpeg and stream diagnostics
+FFmpeg-related H.264 warnings appeared during some live camera sessions.
+
+These warnings were investigated because video decoding problems can affect the quality of the frames supplied to the recognition system.
+
+In a previous live run, the camera connection remained active despite intermittent FFmpeg warnings.
+
+The recorded camera performance was approximately:
+14–16
+Frames per second, approximately
+
+
+RTSP LIVE
+Status observed during a previous run
+
+
+
+Problem addressed: Obtaining a continuous, correctly oriented camera feed.
+
+Tools used: RTSP, OpenCV, FFmpeg and ADB/SDK communication.
+
+Outcome: Live camera streaming was demonstrated in a previous session.
+5. Chessboard Localization Using ArUco Markers
+5.1 The perspective problem
+A camera does not necessarily observe a chessboard from a perfectly vertical position.
+
+The board can appear:
+- Tilted.
+- Rotated.
+- Distorted by perspective.
+- Unevenly positioned in the camera frame.
+This creates a problem for piece recognition.
+
+If the software divides the raw image into 64 equal sections, those sections may not correspond to the actual chessboard squares.
+
+The project therefore needed a method to locate the board and correct its perspective.
+5.2 ArUco markers
+The solution used ArUco markers.
+
+ArUco markers are visual reference patterns that can be detected by computer-vision software.
+
+By placing known markers around the board, the system can identify the board's corners and establish its orientation.
+
+The recorded marker mapping is:
+Chessboard corner	Marker ID
+a1	3
+h1	2
+a8	0
+h8	1
+This mapping provides the reference points needed for board localization.
+5.3 BoardWarper implementation
+The board transformation functionality is implemented in:
+board_warp.py
+
+
+The main class is:
+BoardWarper
+
+
+Its purpose is to transform the camera's perspective view into a consistent board representation.
+
+The general process is:
+1. Detect the ArUco markers.
+2. Identify the known marker IDs.
+3. Determine the four chessboard corner positions.
+4. Establish the board's orientation.
+5. Calculate the perspective transformation.
+6. Warp the board into a consistent rectangular view.
+7. Prepare the resulting image for square-level recognition.
+5.4 Orientation configuration
+The project stores the board orientation in:
+models/board_orientation.json
+
+
+The recorded configuration is:
+{
+  "orientation": "bottom"
+}
+
+
+Keeping the orientation in a configuration file makes the board setup explicit instead of relying on an undocumented assumption inside the code.
+5.5 Why this stage matters
+After the board has been aligned, the system can treat it as a regular 8 × 8 grid.
+Chessboard coordinate system
+chess.com
+
+
+Illustrative chessboard reference, not a captured frame from the project.
+
+Each square can then be analyzed independently.
+
+Problem addressed: Perspective distortion and inconsistent board orientation.
+
+Tools used: ArUco markers, OpenCV and the BoardWarper class.
+
+Outcome: A dedicated board-localization and perspective-correction module was developed.
+6. Dataset Collection and Neural-Network Development
+6.1 Why a neural network was required
+Locating the board is only the first part of perception.
+
+The software must also understand what piece occupies each square.
+
+For example, it must distinguish between:
+- White and black pawns.
+- White and black rooks.
+- White and black knights.
+- White and black bishops.
+- White and black queens.
+- White and black kings.
+- Empty squares.
+Traditional image processing can help locate and transform the board, but identifying the visual appearance of chess pieces is a separate classification problem.
+
+The project therefore uses a CNN-based neural-network workflow.
+6.2 PyTorch and torchvision
+The neural-network development uses:
+- PyTorch.
+- torchvision.
+- NumPy.
+- OpenCV.
+PyTorch provides the deep-learning framework.
+
+torchvision supports model and image-processing workflows.
+
+The model is trained to recognize the visual appearance of the chess pieces from the collected dataset.
+6.3 Dataset collection
+The project contains a dataset collection script:
+collect_data.py
+
+
+The recorded dataset directories are:
+alpha_mini_dataset/
+
+
+and:
+alpha_mini_dataset_session_split/
+
+
+The purpose of the dataset collection process is to obtain examples of chessboard squares under the visual conditions encountered by the Alpha Mini camera.
+
+A dataset is particularly important because the camera may observe pieces under different:
+- Lighting conditions.
+- Viewing angles.
+- Camera distances.
+- Background conditions.
+- Piece positions.
+- Shadows and reflections.
+The model needs representative examples to learn the differences between these visual appearances.
+6.4 Training scripts
+The project contains two training scripts:
+train_alpha_mini_cnn.py
+
+
+and:
+train_alpha_mini_cnn_session.py
+
+
+The first script represents the main CNN training workflow.
+
+The second provides a session-split training workflow.
+
+Session-based separation is useful for investigating whether a model can recognize pieces in different collection sessions rather than simply learning similarities from closely related images.
+6.5 Model checkpoints
+Two important model checkpoints were preserved.
+Production checkpoint
+models/chess_cnn_alpha_mini_best.pth
+
+The production model checkpoint preserved for the main perception workflow.
+
+Experimental checkpoint
+models/chess_cnn_alpha_mini_session_best.pth
+
+The separate session-split experimental model checkpoint.
+
+
+Maintaining separate checkpoints was important because an experimental model should not automatically replace the production model.
+
+The production checkpoint remained preserved while additional recognition and training investigations were performed.
+6.6 Piece-recognition challenges
+During development, the system produced incorrect or duplicate-looking piece predictions.
+
+Examples investigated included:
+- Multiple black rooks appearing in the recognized board.
+- Incorrect white queen predictions.
+- Bishops being confused with other pieces.
+- A visually occupied square being interpreted incorrectly.
+These errors are especially serious in chess because one incorrect piece classification can make the entire board position inconsistent.
+
+For example, if the vision model incorrectly recognizes a bishop as a queen, the system may construct a board that does not match the physical chessboard.
+6.7 How these problems were approached
+The development work included:
+1. Investigating the recognition output.
+2. Reviewing board-state reconstruction.
+3. Comparing piece predictions across squares.
+4. Investigating duplicate-looking classifications.
+5. Reviewing the dataset and model checkpoints.
+6. Separating experimental and production models.
+7. Using chess-state validation to prevent arbitrary visual predictions from being accepted as legal moves.
+A key engineering principle emerged:
+
+A neural-network prediction should be treated as visual evidence, not automatically as a confirmed chess move.
+
+The model identifies what a square appears to contain. The rest of the system determines whether the resulting board interpretation makes sense.
+6.8 Model performance evidence
+The exact dataset size, number of classes, validation accuracy, test accuracy and confusion matrix have not been confirmed in the available development records.
+
+These values should be retrieved from the actual training logs before including numerical claims in a formal evaluation.
+
+Problem addressed: Recognizing chess pieces reliably from the robot's camera.
+
+Tools used: PyTorch, torchvision, CNN training scripts, OpenCV and custom datasets.
+
+Outcome: A CNN-based training and model-checkpoint workflow was developed.
+7. Constructing a Complete Chessboard State
+7.1 From image predictions to chess positions
+Once the board is aligned and each square has been analyzed, the system must convert the visual predictions into a structured representation.
+
+A chessboard has 64 squares.
+
+Each square can contain either:
+- An empty square.
+- A white chess piece.
+- A black chess piece.
+The software must therefore combine the square-level predictions into one board state.
+
+Conceptually, the output might look like:
+a8: black rook
+b8: black knight
+c8: black bishop
+d8: black queen
+e8: black king
+...
+a2: white pawn
+b2: white pawn
+...
+
+
+This representation is not yet sufficient to prove that a move occurred.
+
+The software must compare it with the previously accepted position.
+7.2 Previous and current board states
+The move detector needs at least two relevant states:
+- The previously accepted chess position.
+- The newly observed chess position.
+For example:
+
+Before a move
+White pawn: e2
+e4: empty
+
+
+After a move
+e2: empty
+White pawn: e4
+
+
+The system can identify that a piece has moved from e2 to e4.
+
+However, it must also check whether this is a legal move and whether the observation is sufficiently reliable.
+
+This is the difference between visual change detection and chess move detection.
+8. Human Move Detection
+8.1 Main implementation
+The main move-detection logic is implemented in:
+move_detector.py
+
+
+This is one of the most important components of the project.
+
+Its job is to interpret changes in the physical board and determine whether a human has completed a chess move.
+8.2 Why move detection is difficult
+A human does not move a chess piece instantaneously.
+
+During a move:
+1. The player reaches toward the piece.
+2. The hand may cover the piece.
+3. The piece is lifted.
+4. The piece moves across the board.
+5. The destination square may be temporarily covered.
+6. The player releases the piece.
+7. The hand leaves the board.
+The camera can observe several temporary board configurations during this process.
+
+If the software interprets every camera frame as a completed move, it can generate incorrect board states.
+8.3 Board-state comparison
+The general move-detection process is:
+1. Acquire a new camera frame
+   
+   The system receives the current physical board image.
+2. Localize and warp the board
+   
+   ArUco markers and the board-warping component establish a consistent coordinate system.
+3. Recognize the squares
+   
+   The CNN produces piece predictions for the board squares.
+4. Compare board states
+   
+   The new observations are compared with the last accepted position.
+5. Identify changed squares
+   
+   The system investigates which pieces have moved or disappeared.
+6. Infer a candidate move
+   
+   The detected changes are interpreted as a possible chess move.
+7. Validate the candidate
+   
+   Chess rules and the move-safety logic are applied.
+8. Commit the confirmed move
+   
+   Only an accepted transition should update the official chess state.
+8.4 Why python-chess is used
+The project uses the python-chess library.
+
+It provides a structured chessboard representation and supports:
+- Legal-move generation.
+- Move validation.
+- Board-state updates.
+- Move history.
+- Capture handling.
+- FEN generation.
+- Game-state information.
+This means the system does not have to implement all chess rules from scratch.
+
+The visual system proposes what happened; the chess library helps establish whether the proposed move is legal.
+9. Capture Detection
+9.1 Why captures require special handling
+A normal move changes the origin and destination squares.
+
+A capture changes the board in a slightly different way because the destination square already contains an opponent's piece.
+
+For example, imagine a white bishop capturing a black knight.
+
+Before the move:
+White bishop: c4
+Black knight: f7
+
+
+After the move:
+c4: empty
+f7: white bishop
+Black knight: removed
+
+
+The system must understand both the movement and the disappearance of the captured piece.
+9.2 Capture interpretation
+A candidate capture requires the system to interpret:
+1. The moving piece leaving its original square.
+2. The moving piece appearing on the destination square.
+3. The captured piece disappearing.
+4. The resulting board being consistent with a legal chess move.
+Simply observing that a square changed from occupied to empty is not enough.
+
+The system needs to interpret the complete transition.
+9.3 Chess-rule handling
+python-chess provides the rules needed to validate ordinary captures.
+
+Special cases need additional care.
+
+For example:
+- En passant removes a pawn from a square different from the destination square.
+- Promotion changes the type of piece reaching the final rank.
+- Castling moves two pieces during one chess move.
+These special cases must be handled through rule-aware move interpretation. They should not be claimed as fully tested unless dedicated tests demonstrate that they work.
+10. Hand Detection and False-Move Prevention
+10.1 One of the major development challenges
+A significant challenge was the effect of a player's hand on board recognition.
+
+When the player moves a piece, the hand can cover one or more squares.
+
+The CNN may temporarily fail to recognize a piece because it is hidden.
+
+This can produce an incorrect board prediction.
+
+For example:
+- A hand covers a black rook.
+- The model temporarily predicts that the square is empty.
+- The board comparison detects a disappearing rook.
+- The move detector may incorrectly interpret the disappearance as a move.
+This is a false-move detection problem.
+10.2 Separate hand-tracking environment
+The project includes a separate environment:
+.hand_venv/
+
+
+The main move-detection code references:
+.hand_venv/bin/python
+
+
+This environment was preserved during the main Python environment cleanup because it remained part of the project's hand-tracking workflow.
+10.3 Clear pre-move safety gate
+One important safety improvement was the development of a hard gate described in the code as:
+Require clear pre-move
+
+
+The principle is that the system should not accept a move based on a board observation that is not sufficiently clear.
+
+The software needs a reliable reference state before interpreting a new board transition.
+10.4 Position locking and diagnostics
+The development history also includes work on:
+- Hand tests.
+- Match diagnostics.
+- Position locking.
+- Preview fixes.
+- Soft matching.
+- Move-safety patches.
+- Clear-pre-move conditions.
+These improvements address different aspects of the same problem: preventing unstable visual observations from corrupting the chess game state.
+10.5 Safety workflow
+Move-safety decision process
+New board observation
+Is the board observation sufficiently clear?
+No
+Do not commit
+
+Wait for a clearer observation
+
+
+
+Yes
+Check candidate move
+
+Compare and validate
+
+
+
+
+Commit only a validated transition
+
+
+Problem addressed: Temporary hand obstruction and false board changes.
+
+Tools and approaches used: Separate hand-tracking environment, temporal comparison, diagnostics, position locking and the clear-pre-move gate.
+
+Outcome: Multiple safety improvements were developed. They should be described as reliability improvements, not as proof that every false detection has been eliminated.
+11. Chess-State Management with Python-Chess
+11.1 Why a chess library is necessary
+Computer vision can tell the software what pieces appear to be on the board.
+
+It does not automatically know whether the resulting position is legal.
+
+For example, a visual interpretation might show a knight moving from a1 to a4. The system must know whether that movement is legal for a knight.
+
+This is why the project uses:
+import chess
+
+
+The library provides the chess rules and the official game-state representation.
+11.2 Board representation
+A chess board can be represented using:
+board = chess.Board()
+
+
+This creates a standard starting position.
+
+Moves can be represented using UCI notation and applied to the board:
+move = chess.Move.from_uci("e2e4")if move in board.legal_moves:    board.push(move)
+
+
+This is an illustrative example of the library's functionality, not a claim that this exact code is the final implementation of the move detector.
+11.3 What happens after a confirmed move
+Once the perception system identifies and validates a human move, the chess-state manager should update the official board.
+
+That updated board becomes the reference for the next observation.
+
+This creates a continuous game-state loop:
+Previous position
+       |
+       v
+Human moves a piece
+       |
+       v
+Perception detects the move
+       |
+       v
+Chess rules validate it
+       |
+       v
+Official board is updated
+       |
+       v
+New FEN is generated
+
+
+The important point is that FEN must represent the accepted game state, not an unfinished visual movement.
+12. FEN Generation
+12.1 What is FEN?
+FEN stands for Forsyth–Edwards Notation.
+
+It is a standard format used to describe a complete chess position.
+
+A FEN string contains six fields.
+Field	Information
+1	Piece placement
+2	Side to move
+3	Castling availability
+4	En-passant target square
+5	Halfmove clock
+6	Fullmove number
+12.2 Example FEN
+The starting chess position has this FEN:
+rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+
+
+This describes:
+- All pieces in their starting positions.
+- White to move.
+- All four castling rights available.
+- No en-passant target square.
+- Halfmove clock at zero.
+- Fullmove number one.
+After a move is applied to the board object, the FEN can be generated with:
+fen = board.fen()print(fen)
+
+
+12.3 Why FEN is essential to this project
+The perception system needs a standardized way to communicate the physical chessboard to the separate engine.
+
+Instead of sending 64 independent square predictions, it can send one complete FEN position.
+
+This gives the engine the information needed to understand the current game state.
+
+For example, after the human plays a move, the perception system can:
+1. Detect the move.
+2. Validate the move.
+3. Update the chess board.
+4. Generate the FEN.
+5. Send the position to the engine.
+The FEN becomes the communication boundary between physical perception and digital chess calculation.
+12.4 Why not send only the changed squares?
+Sending only the changed squares is less useful as a complete engine input.
+
+The engine needs to know the entire board position, not merely the squares involved in the latest move.
+
+FEN communicates the complete position in a standardized format.
+
+The last move can also be sent separately to provide additional context.
+13. Communication with the Separate Chess Engine
+13.1 Division of responsibility
+The chess engine is a separate component.
+
+The perception system should not attempt to replace the engine's search and decision-making functionality.
+
+Instead, the responsibilities are divided as follows:
+Perception system	Chess engine
+Observes the physical board	Receives the digital position
+Recognizes pieces	Understands the position
+Detects human moves	Calculates legal responses
+Identifies captures	Evaluates candidate moves
+Validates physical transitions	Selects the next move
+Generates FEN	Returns a chosen move
+This separation makes the architecture easier to maintain and test.
+13.2 Proposed engine communication flow
+The intended workflow is:
+Perception system
+
+Confirms human move and updates the chess position.
+
+FEN + move information
+Engine communication interface
+
+Packages the position into a structured message.
+
+Separate chess engine
+
+Calculates the robot's next move.
+
+UCI move response
+Robot-side validation
+
+Checks that the returned move is legal in the current position.
+
+Robot response
+
+Provides feedback and passes the move to the action system.
+
+
+13.3 Proposed JSON communication format
+A structured JSON message is a suitable way to communicate between the perception system and the separate chess engine.
+
+An illustrative input could look like this:
+{
+  "protocol_version": "1.0",
+  "event": "position_updated",
+  "fen": "CURRENT_CONFIRMED_FEN",
+  "side_to_move": "black",
+  "last_move": {
+    "uci": "e2e4",
+    "san": "e4",
+    "from": "e2",
+    "to": "e4",
+    "is_capture": false
+  },
+  "move_history_uci": [
+    "e2e4"
+  ],
+  "game_status": {
+    "is_check": false,
+    "is_game_over": false
+  }
+}
+
+
+This is a proposed interface example, not an existing verified output file from the project.
+
+The actual payload should be generated from the current chess-board object rather than manually assembled from visual predictions.
+13.4 UCI move notation
+UCI stands for Universal Chess Interface.
+
+It is a protocol used to communicate with chess engines.
+
+A move such as:
+e7e5
+
+
+means that a piece moves from e7 to e5.
+
+Other examples:
+UCI move	Meaning
+e2e4	Move from e2 to e4
+g1f3	Move from g1 to f3
+e7e5	Move from e7 to e5
+e1g1	White kingside castling
+a7a8q	Promotion to a queen
+FEN and UCI have different purposes:
+- FEN describes the complete chess position.
+- UCI describes an individual move.
+Both are important for communication between the perception system and the engine.
+13.5 Validating the engine's response
+The robot-side system should never blindly execute a move returned by an engine.
+
+It should validate the move against the current board position.
+
+An illustrative validation process is:
+engine_move = chess.Move.from_uci("e7e5")if engine_move in board.legal_moves:    print("Engine move is legal")else:    print("Invalid engine move")
+
+
+Only a valid move should be passed to the robot action component.
+13.6 Current integration status
+The proposed communication architecture includes:
+engine_bridge.py
+
+
+and:
+engine_input.json
+
+
+However, these were proposed as the next integration step in the recorded development history.
+
+They should not be presented as completed and tested components unless they have since been implemented.
+
+This is an important distinction in the final project presentation.
+14. Alpha Mini Voice Integration
+14.1 Why voice feedback was added
+The project also includes an audio interaction component.
+
+The robot should be able to provide spoken feedback during a chess interaction.
+
+For example, it may announce a move or provide a response after the human completes a move.
+
+The hardware and voice integration is implemented in:
+robot_hardware.py
+
+
+14.2 Initial native TTS problem
+The project initially attempted to use the robot's native text-to-speech functionality.
+
+The recorded method was:
+StartPlayTTS
+
+
+However, the call returned:
+resultCode -2
+
+
+This prevented the initial native speech method from working as expected.
+14.3 Alternative solution using Edge TTS
+Instead of depending on the failing native text-to-speech route, the project moved to an alternative audio workflow.
+
+The solution used Edge TTS to generate speech as an MP3 file.
+
+The generated audio was then transferred to the robot and played using the Alpha Mini's custom audio functionality.
+14.4 ADB audio transfer
+The recorded audio file location on the robot was:
+/sdcard/customize/music/alpha_reply.mp3
+
+
+The workflow was:
+1. Generate speech with Edge TTS.
+2. Save the speech as an MP3.
+3. Transfer the MP3 using ADB.
+4. Store it in the robot's custom music directory.
+5. Fetch the custom audio list.
+6. Play the requested audio through the SDK.
+The recorded SDK operations included:
+FetchAudioList
+AudioSearchType.CUSTOM
+PlayAudio
+AudioStorageType.CUSTOMIZE_LOCAL
+
+
+The playback call used:
+volume=1.0
+
+
+14.5 Result
+A previous live session recorded successful custom audio playback and spoken move announcements.
+
+This is an example of an engineering problem being solved through an alternative integration method rather than abandoning the feature.
+
+Problem: Native TTS returned an error.
+
+Solution: Edge TTS generated the speech, ADB transferred the audio, and the robot's custom audio interface played it.
+15. Python Environment and Dependency Management
+15.1 Development environment
+The project was developed in a Linux environment.
+
+The recorded configuration was:
+Component	Configuration
+Operating system	Arch-based Linux environment
+Shell	Zsh
+Python	3.14.10
+Project directory	~/Downloads/perception_robot
+Main environment	.venv
+Hand-tracking environment	.hand_venv
+The use of virtual environments allowed the project dependencies to be managed separately from the system Python installation.
+15.2 Main dependencies
+The rebuilt main environment recorded these package versions:
+Package	Version or role
+Python	3.14.10
+PyTorch	2.15.0+cpu
+torchvision	0.29.2+cpu
+OpenCV contrib	5.1.0.95
+NumPy	2.5.5
+python-chess	1.11.2
+Edge TTS	7.4.2
+scikit-learn	1.10.0
+SciPy	1.18.1
+Requests	2.34.2
+Alpha Mini SDK	alphamini distribution, mini import module
+15.3 Oversized environment problem
+The previous main .venv was approximately 6.1 GB.
+
+This created an environment-management issue.
+
+During cleanup, the original environment was removed and rebuilt as a smaller CPU-based environment.
+
+The important decision was to preserve:
+.hand_venv/
+
+
+because the main move-detection code still references it.
+
+Deleting this environment would have broken the separate hand-tracking workflow.
+15.4 Dependency verification
+The rebuilt environment successfully imported the recorded core libraries:
+import chessimport torchimport torchvisionimport cv2import numpyimport edge_ttsimport sklearnimport scipy
+
+
+The imports were tested successfully during the environment setup.
+
+However, a complete hardware run after the rebuild still needs fresh confirmation.
+15.5 Dependency recovery
+An older package list was also recovered:
+requirements-recovered.txt
+
+
+However, it contained CUDA-related packages.
+
+Installing the entire recovered list without reviewing it could have introduced unnecessary dependencies.
+
+The environment was therefore rebuilt selectively rather than blindly reinstalling everything from the old package list.
+
+Problem addressed: Large and potentially unsuitable Python environment.
+
+Solution: Rebuild the main environment, use a CPU-based PyTorch setup, verify imports and preserve the separate hand-tracking environment.
+16. Main Project Files and Their Responsibilities
+The project is organized into modules with separate responsibilities.
+perception_robot/
+│
+├── move_detector.py
+│
+├── board_warp.py
+│
+├── robot_hardware.py
+│
+├── collect_data.py
+│
+├── train_alpha_mini_cnn.py
+│
+├── train_alpha_mini_cnn_session.py
+│
+├── models/
+│   ├── chess_cnn_alpha_mini_best.pth
+│   ├── chess_cnn_alpha_mini_session_best.pth
+│   └── board_orientation.json
+│
+├── alpha_mini_dataset/
+│
+├── alpha_mini_dataset_session_split/
+│
+├── .venv/
+│
+├── .hand_venv/
+│
+└── diagnostic logs and test outputs
+
+
+File or directory	Responsibility
+move_detector.py	Main perception and move-detection workflow
+board_warp.py	Board localization and perspective correction
+robot_hardware.py	Alpha Mini hardware and voice interface
+collect_data.py	Dataset collection
+train_alpha_mini_cnn.py	Main CNN training
+train_alpha_mini_cnn_session.py	Session-split training
+models/	Model checkpoints and configuration
+alpha_mini_dataset/	Main training dataset
+alpha_mini_dataset_session_split/	Session-split dataset
+.venv/	Main Python environment
+.hand_venv/	Separate hand-tracking environment
+17. Testing and Development Results
+17.1 Previous live-session observations
+A previous live run provided evidence that several major components were communicating.
+
+The recorded observations included:
+- Alpha Mini camera application starting.
+- Speaker and voice SDK connection.
+- RTSP camera connection.
+- Camera reporting approximately 14.4–15.9 FPS.
+- Live camera status.
+- Custom TTS audio playback.
+- Spoken move announcements.
+- 26 recorded move detections/announcements.
+- Process exiting cleanly.
+17.2 Important qualification
+The 26 detections were recorded by the application, but they were not independently compared against a ground-truth record of all physical moves.
+
+Therefore, they should be described as:
+
+26 recorded detections and announcements in one development session.
+
+They should not be presented as:
+- 26 independently verified correct moves.
+- 100% move-detection accuracy.
+- A formally measured benchmark.
+This distinction is important for academic and engineering credibility.
+17.3 Testing still required
+A formal evaluation should measure the following separately:
+Test	What it measures
+Piece recognition	Correct classification of individual squares
+Board reconstruction	Correct complete board state
+Move detection	Correct identification of human moves
+Capture detection	Correct identification of captures
+False-positive testing	Incorrect moves generated from temporary changes
+Hand-obstruction testing	Reliability when the board is covered
+FEN validation	Whether generated FEN matches the true board
+Engine integration	Correct position transfer and legal engine response
+End-to-end testing	Full human-versus-engine interaction
+A proper test set should include normal moves, captures, hand obstruction, temporary piece lifting, different lighting conditions and complete games.
+18. Problems Encountered and Solutions
+This section summarizes the main troubleshooting work.
+No.	Problem	Investigation or solution
+1	Establishing robot communication	Used ADB and the Alpha Mini SDK
+2	Accessing the camera	Used RTSP streaming and OpenCV
+3	Camera orientation	Added 180-degree frame rotation
+4	Video-stream warnings	Investigated FFmpeg/H.264 diagnostics
+5	Board perspective distortion	Used ArUco markers and perspective transformation
+6	Board orientation	Defined marker-to-corner mapping and stored orientation
+7	Incorrect piece predictions	Investigated CNN output and board-state diagnostics
+8	Duplicate-looking pieces	Reviewed recognition and matching behavior
+9	Hand obstruction	Used separate hand-tracking support
+10	Temporary board changes	Developed clear-pre-move and position-lock safety logic
+11	Capture interpretation	Used board comparison and chess-rule validation
+12	Legal move validation	Used python-chess
+13	Native robot speech failure	Replaced the initial TTS route with Edge TTS
+14	Robot audio delivery	Used ADB and custom audio playback
+15	Large Python environment	Rebuilt the main virtual environment
+16	Dependency compatibility	Verified imports and avoided blindly installing old CUDA dependencies
+17	Separate hand environment dependency	Preserved .hand_venv
+18	Engine communication boundary	Defined a proposed FEN/JSON/UCI hand-off
+19. Complete End-to-End System Workflow
+The complete intended workflow combines all the components.
+1. Robot observes the chessboard
+   
+   Alpha Mini supplies camera frames through its camera interface.
+2. Camera frames are acquired
+   
+   RTSP delivers the video, while OpenCV processes the frames and applies the required orientation.
+3. Board is located
+   
+   ArUco markers establish the board corners and orientation.
+4. Board perspective is corrected
+   
+   BoardWarper transforms the board into a consistent 8 × 8 coordinate system.
+5. Pieces are recognized
+   
+   The CNN predicts the visual content of each square.
+6. A board state is reconstructed
+   
+   The square-level predictions are converted into a chess position.
+7. The human move is detected
+   
+   The new board state is compared with the previous accepted position.
+8. Safety checks are performed
+   
+   The system checks that the observation is sufficiently clear and does not represent a temporary hand obstruction.
+9. Chess rules validate the move
+   
+   python-chess checks the candidate move against the current position.
+10. The chess state is updated
+    
+    The confirmed move is applied to the official board representation.
+11. FEN is generated
+    
+    The updated position is represented as a standard FEN string.
+12. The position is transferred to the engine
+    
+    The planned interface sends FEN and relevant move information to the separate chess engine.
+13. The engine returns a move
+    
+    The engine provides a response, for example in UCI notation.
+14. The response is validated
+    
+    The robot-side chess logic checks that the engine's move is legal.
+15. The robot responds
+    
+    The robot can provide voice feedback and the move can be passed to the robot action system.
+20. Limitations and Future Development
+The project has established several important components, but some areas require additional integration and formal validation.
+20.1 Recognition accuracy
+The CNN needs formal evaluation using labeled data.
+
+The project should record:
+- Training accuracy.
+- Validation accuracy.
+- Test accuracy.
+- Per-piece precision and recall.
+- Confusion matrix.
+- Performance under different lighting conditions.
+20.2 Move-detection reliability
+The system should be tested with a controlled set of physical moves.
+
+This should include:
+- Normal pawn moves.
+- Knight moves.
+- Bishop moves.
+- Rook moves.
+- Queen moves.
+- King moves.
+- Captures.
+- Castling.
+- En passant.
+- Promotion.
+- Hand obstruction.
+- Temporary piece lifting.
+Special moves must be explicitly tested rather than assumed to work because the chess library supports them.
+20.3 Engine communication
+The next major software milestone is implementing and testing the actual engine bridge.
+
+The planned work includes:
+1. Define the communication format.
+2. Generate the confirmed FEN.
+3. Send the FEN to the engine.
+4. Receive the engine's UCI response.
+5. Validate the response.
+6. Update the expected board state.
+7. Pass the move to the robot action system.
+20.4 Robot action system
+Voice feedback and hardware communication have been demonstrated in previous sessions.
+
+However, carrying out complete physical chess moves is a separate engineering challenge.
+
+The robot action system must be connected to the engine response and tested independently.
+20.5 End-to-end reliability
+The final goal is a complete human-versus-robot chess game in which the system can:
+- Observe a human move.
+- Recognize the resulting position.
+- Validate the move.
+- Generate FEN.
+- Communicate with the chess engine.
+- Receive the robot's next move.
+- Validate that move.
+- Execute or communicate the response.
+This requires full integration testing across all components.
+21. Conclusion
+The Alpha Mini Chess Robot project combines robotics, computer vision, deep learning, chess-rule validation and software integration.
+
+The work began with establishing communication with the Alpha Mini robot and obtaining access to its camera and hardware interfaces.
+
+The camera system was integrated through RTSP, with OpenCV used to process incoming frames. ArUco markers were then used to establish the chessboard's geometry and orientation, while the BoardWarper component provided perspective correction.
+
+A CNN-based recognition workflow was developed using PyTorch and torchvision. The project includes dataset collection, separate training workflows and preserved production and experimental checkpoints.
+
+The next major challenge was interpreting physical movement. The move_detector.py component compares the current board observation with the previous accepted position to identify human moves and captures. python-chess provides the rule-aware board representation and legal-move validation.
+
+Additional reliability work addressed hand obstruction, temporary visual changes, position locking and clear-pre-move conditions.
+
+The project also included Alpha Mini voice integration. When the initial native text-to-speech approach returned an error, Edge TTS, ADB audio transfer and the custom audio playback interface provided an alternative solution.
+
+The final communication boundary is FEN. By converting a confirmed physical chess position into a standard FEN string, the perception system can provide the separate chess engine with the information it needs to calculate a response. The engine can then return an individual move in UCI notation.
+
+The most important achievement of this architecture is the separation of physical perception from chess decision-making.
+
+The perception system is responsible for understanding the real chessboard. The engine is responsible for choosing the next move. The robot hardware layer provides the interface for communication and the eventual physical response.
+
+The project therefore establishes the technical foundation for connecting a real-world chessboard, an AI-based perception system, a separate chess engine and a physical robotic platform.
+22. Appendix: Useful Development Commands
+A. Start the perception application
+cd ~/Downloads/perception_robot
+
+./.venv/bin/python -u move_detector.py 2>&1 | tee move_detector_run.log
+
+
+B. Verify core dependencies
+cd ~/Downloads/perception_robot
+
+./.venv/bin/python - <<'PY'
+import chess
+import torch
+import torchvision
+import cv2
+import numpy
+import edge_tts
+import sklearn
+import scipy
+
+print("Chess:", chess.__version__)
+print("PyTorch:", torch.__version__)
+print("Torchvision:", torchvision.__version__)
+print("OpenCV:", cv2.__version__)
+print("NumPy:", numpy.__version__)
+print("Core imports successful")
+PY
+
+
+C. Verify the Alpha Mini SDK import
+cd ~/Downloads/perception_robot
+
+./.venv/bin/python - <<'PY'
+import mini
+
+print("Alpha Mini SDK module:")
+print(mini.__file__)
+PY
+
+
+D. Inspect the main project files
+cd ~/Downloads/perception_robot
+
+ls -lh
+ls -lh models/
+
+
+E. Inspect the model checkpoints
+cd ~/Downloads/perception_robot
+
+ls -lh models/chess_cnn_alpha_mini_best.pth
+ls -lh models/chess_cnn_alpha_mini_session_best.pth
+
+
+F. Inspect board orientation
+cd ~/Downloads/perception_robot
+
+cat models/board_orientation.json
+
+
+23. Final Project Status: Completed Work vs. Next Steps
+This distinction is important when presenting the project.
+Area	Status based on recorded development
+Alpha Mini hardware communication	Demonstrated in a previous session
+Camera application and RTSP	Demonstrated in a previous session
+OpenCV camera processing	Implemented
+Frame rotation	Implemented
+ArUco board localization	Implemented
+Board perspective correction	Implemented
+CNN dataset workflow	Implemented
+CNN training workflows	Implemented
+Model checkpoints	Preserved
+Piece-recognition diagnostics	Investigated
+Move detection	Implemented and developed
+Capture interpretation	Developed; formal coverage needs testing
+Hand-obstruction safety	Developed
+Clear-pre-move gate	Added as a safety improvement
+python-chess integration	Used for chess-state and legal-move logic
+FEN generation	Supported by the chess-state workflow
+Alpha Mini voice feedback	Demonstrated in a previous session
+Python environment rebuild	Completed; core imports verified
+Actual engine bridge	Proposed; implementation not verified
+Complete autonomous chess game	Requires end-to-end integration and testing
+Final explanation to give your supervisor
+"My main contribution was developing the perception side of the Alpha Mini chess robot. I worked from the hardware access and camera communication stage, through live video processing, board localization, perspective correction, CNN-based chess-piece recognition and physical move detection.
+
+One of the hardest parts was not simply recognizing the pieces. It was reliably understanding when a human had actually completed a move. Hand obstruction and temporary visual changes could produce false board states, so I worked on hand-tracking support, position locking and a clear-pre-move safety mechanism.
+
+I also integrated chess-rule validation using python-chess, allowing the system to maintain a proper game state and generate FEN. This creates the interface needed to send the confirmed physical position to a separate chess engine.
+
+The engine will calculate the next move and return it in UCI notation. The robot-side system can validate that response and pass it to the hardware action component.
+
+I also worked on Alpha Mini voice communication, including solving the native TTS failure through an alternative Edge TTS and custom audio playback workflow.
+
+Overall, my work connects physical robot hardware with computer vision, neural-network recognition, chess-state management and the planned chess-engine communication layer."
+
+The central message of your project: You did not just build a chess-piece classifier. You developed a multi-stage physical chessboard perception system designed to translate real-world chess activity into a validated digital chess position that a separate engine can understand.

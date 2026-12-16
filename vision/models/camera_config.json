@@ -1,0 +1,5 @@
+{
+  "camera_source": "alpha_mini_rtsp",
+  "camera_url": null,
+  "note": "The live camera host is discovered from Alpha Mini over ADB in robot_hardware.py. This file is informational."
+}

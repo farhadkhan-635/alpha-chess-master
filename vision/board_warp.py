@@ -4,10 +4,18 @@ import os
 import time
 import cv2
 import chess
+from pathlib import Path
+import sys
 import numpy as np
-from robot_hardware import AlphaMiniCamera
 
-CONFIG_PATH = "models/board_config.json"
+VISION_DIR = Path(__file__).resolve().parent
+REPO_ROOT = VISION_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from robot.robot_hardware import AlphaMiniCamera
+
+CONFIG_PATH = str(VISION_DIR / "models" / "board_config.json")
 
 
 class BoardWarper:
@@ -43,7 +51,7 @@ class BoardWarper:
         return 20
 
     def save_inset(self):
-        os.makedirs("models", exist_ok=True)
+        os.makedirs(VISION_DIR / "models", exist_ok=True)
 
         with open(CONFIG_PATH, "w") as f:
             json.dump({"inset_px": self.inset_px}, f, indent=2)

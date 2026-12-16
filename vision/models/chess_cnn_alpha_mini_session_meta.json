@@ -1,0 +1,37 @@
+{
+  "architecture": "resnet18",
+  "dataset": "alpha_mini_dataset_session_split",
+  "image_size": 128,
+  "classes": [
+    "b_bishop",
+    "b_king",
+    "b_knight",
+    "b_pawn",
+    "b_queen",
+    "b_rook",
+    "empty",
+    "w_bishop",
+    "w_king",
+    "w_knight",
+    "w_pawn",
+    "w_queen",
+    "w_rook"
+  ],
+  "class_to_idx": {
+    "b_bishop": 0,
+    "b_king": 1,
+    "b_knight": 2,
+    "b_pawn": 3,
+    "b_queen": 4,
+    "b_rook": 5,
+    "empty": 6,
+    "w_bishop": 7,
+    "w_king": 8,
+    "w_knight": 9,
+    "w_pawn": 10,
+    "w_queen": 11,
+    "w_rook": 12
+  },
+  "best_validation_macro_f1": 0.4455813694589326,
+  "epoch": 9
+}

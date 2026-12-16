@@ -6,16 +6,19 @@ import torch
 from PIL import Image
 from torchvision import datasets, models, transforms
 
-ROOT = Path(__file__).resolve().parent
-MODEL = ROOT / "models" / "chess_cnn_alpha_mini_best.pth"
-META = ROOT / "models" / "chess_cnn_alpha_mini_meta.json"
-TRAIN = ROOT / "alpha_mini_dataset" / "train"
-VAL = ROOT / "alpha_mini_dataset" / "val"
+import os
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = ROOT / "vision" / "models" / "chess_cnn_alpha_mini_best.pth"
+META = ROOT / "vision" / "models" / "chess_cnn_alpha_mini_meta.json"
+DATASET_ROOT = Path(os.environ.get("ALPHA_MINI_DATASET_DIR", ROOT / "alpha_mini_dataset"))
+TRAIN = DATASET_ROOT / "train"
+VAL = DATASET_ROOT / "val"
 
 def main():
     for path in (MODEL, META, TRAIN, VAL):
         if not path.exists():
-            raise SystemExit(f"MISSING: {path.relative_to(ROOT)}")
+            raise SystemExit(f"MISSING: {path}")
 
     metadata = json.loads(META.read_text(encoding="utf-8"))
     if metadata.get("dataset") != "alpha_mini_dataset":

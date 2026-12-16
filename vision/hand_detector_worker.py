@@ -9,7 +9,9 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 import mediapipe as mp
 
-MODEL = "models/hand_landmarker.task"
+from pathlib import Path
+
+MODEL = str(Path(__file__).resolve().parent / "models" / "hand_landmarker.task")
 
 options = vision.HandLandmarkerOptions(
     base_options=python.BaseOptions(model_asset_path=MODEL),

@@ -4,10 +4,16 @@ This module wraps the current camera, legal-move detector and voice output.
 It does not implement physical chess-piece movement.
 """
 import asyncio
+from pathlib import Path
+import sys
 import cv2
 
-from robot_hardware import AlphaMiniCamera, AlphaMiniVoice
-from move_detector import HybridLiveDetector
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from robot.robot_hardware import AlphaMiniCamera, AlphaMiniVoice
+from vision.move_detector import HybridLiveDetector
 
 
 class PerceptionRobotModule:

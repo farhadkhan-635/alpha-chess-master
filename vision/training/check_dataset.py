@@ -2,8 +2,10 @@ from pathlib import Path
 from collections import Counter
 from PIL import Image
 import hashlib
+import os
 
-ROOT = Path("alpha_mini_dataset")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("ALPHA_MINI_DATASET_DIR", REPO_ROOT / "alpha_mini_dataset"))
 EXPECTED = {
     "b_bishop", "b_king", "b_knight", "b_pawn",
     "b_queen", "b_rook", "empty",

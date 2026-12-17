@@ -290,8 +290,9 @@ class AlphaMiniVoice:
     - Pushes TTS MP3 via ADB to /sdcard/customize/music/alpha_reply.mp3 and plays on robot
     - Supports Alpha Mini microphone recognition via ObserveSpeechRecognise
     """
-    def __init__(self, adb_serial=ADB_SERIAL):
+    def __init__(self, adb_serial=ADB_SERIAL, enable_gestures=False):
         self.adb_serial = adb_serial
+        self.enable_gestures = enable_gestures
         self.connected = False
         self.status_label = "CONNECTING USB..."
         self.mic_enabled = False
@@ -415,7 +416,9 @@ class AlphaMiniVoice:
                     f"Alpha Mini custom audio playback failed: {play_result}"
                 )
 
-        if gesture in GESTURE_ACTIONS:
+        # Keep robot completely stationary during chessboard camera tracking
+        # unless physical gestures are explicitly enabled.
+        if self.enable_gestures and gesture in GESTURE_ACTIONS:
             action = random.choice(GESTURE_ACTIONS[gesture])
             try:
                 await asyncio.wait_for(
